@@ -39,10 +39,6 @@ def 取(编号: str) -> dict:
 def 记账(payload: dict) -> dict:
     锁定编号 = str(payload.get("锁定编号", "")).strip()
     lock = 锁定服.取(锁定编号)
-    if 规.是否开启("铸入须先证明", True):
-        校.断言锁定可铸(lock["状态"])
-    elif lock["状态"] not in ("已证", "待证"):
-        raise ValueError(f"状态 {lock['状态']} 不可铸入")
     目标哈希 = 校.检查哈希(str(payload.get("目标交易哈希", "")), "目标交易哈希")
     金额 = 校.检查金额(payload.get("金额", lock["金额"]))
     if abs(金额 - float(lock["金额"])) > 1e-9:
@@ -56,18 +52,34 @@ def 记账(payload: dict) -> dict:
     编号 = "MN-" + uuid.uuid4().hex[:8].upper()
     conn = 连接()
     try:
+        # 形态一：立即取写锁，与回退入匣互斥；检查与写入同事务，杜绝 TOCTOU 双成功
+        conn.execute("BEGIN IMMEDIATE")
+        # 回退匣硬闸最优先：入匣即切流，禁因须明确点名“已回退·禁铸”，不被通用状态机盖过
+        if conn.execute(
+            "SELECT 1 FROM 回退匣 WHERE 锁定编号=? AND 状态 IN ('待回退','已回退')",
+            (锁定编号,),
+        ).fetchone():
+            raise ValueError("该锁定已回退入匣·禁铸，铸入须拒已入匣锁定")
+        # 锁内复检状态，拦截并发改态（含已铸/超时回退等）
+        当前态 = conn.execute("SELECT 状态 FROM 锁定收据 WHERE 编号=?", (锁定编号,)).fetchone()["状态"]
+        if 规.是否开启("铸入须先证明", True):
+            if 当前态 != "已证":
+                raise ValueError(f"只有已证锁定可铸入，当前是 {当前态}")
+        elif 当前态 not in ("已证", "待证"):
+            raise ValueError(f"状态 {当前态} 不可铸入")
         if conn.execute("SELECT 1 FROM 铸入账 WHERE 锁定编号=? AND 状态='已铸入'", (锁定编号,)).fetchone():
             raise ValueError("该锁定已铸入，勿重复记账")
         if conn.execute("SELECT 1 FROM 铸入账 WHERE 目标交易哈希=?", (目标哈希,)).fetchone():
             raise ValueError("目标交易哈希已存在")
-        if conn.execute("SELECT 1 FROM 回退匣 WHERE 锁定编号=?", (锁定编号,)).fetchone():
-            raise ValueError("已入回退匣的锁定不可铸入")
         conn.execute(
             "INSERT INTO 铸入账(编号, 锁定编号, 目标交易哈希, 金额, 资产符号, 状态, 铸入于, 备注) VALUES (?,?,?,?,?,?,?,?)",
             (编号, 锁定编号, 目标哈希, 金额, 资产, "已铸入", 此刻(), 备注),
         )
         conn.execute("UPDATE 锁定收据 SET 状态='已铸' WHERE 编号=?", (锁定编号,))
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
     return 取(编号)

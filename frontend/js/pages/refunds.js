@@ -9,9 +9,10 @@ async function refresh() {
       <td>${esc(r.金额)}</td>
       <td>${esc(r.原因)}</td>
       <td>${badge(r.状态, window.__状态色)}</td>
+      <td><span class="badge bad">已回退·禁铸</span></td>
       <td>${esc(r.入匣于)}</td>
       <td>${r.状态 === "待回退" ? `<button class="次" data-done="${esc(r.编号)}">标记已回退</button>` : ""}</td>
-    </tr>`).join("") || "<tr><td colspan=7>暂无</td></tr>";
+    </tr>`).join("") || "<tr><td colspan=8>暂无</td></tr>";
 }
 
 async function main() {
@@ -20,6 +21,7 @@ async function main() {
   document.getElementById("main").innerHTML = `
     <div class="panel">
       <h2>回退操作</h2>
+      <p class="提示">口径：锁定一经入匣即从可铸流切出（已回退·禁铸），铸入写入口硬拒，不做软删除标记。</p>
       <div class="row">
         <label>锁定编号<select id="锁定">${candidates.map((c) => `<option value="${esc(c.编号)}">${esc(c.编号)} · ${esc(c.状态)}</option>`).join("")}</select></label>
         <label>原因<input id="原因" value="人工入匣" /></label>
@@ -29,7 +31,7 @@ async function main() {
       <p class="提示" id="msg"></p>
     </div>
     <div class="panel"><h2>回退匣</h2>
-      <table><thead><tr><th>编号</th><th>锁定</th><th>金额</th><th>原因</th><th>状态</th><th>入匣于</th><th>操作</th></tr></thead><tbody id="tb"></tbody></table>
+      <table><thead><tr><th>编号</th><th>锁定</th><th>金额</th><th>原因</th><th>状态</th><th>铸入闸</th><th>入匣于</th><th>操作</th></tr></thead><tbody id="tb"></tbody></table>
     </div>`;
   document.getElementById("manual").onclick = async () => {
     try {

@@ -24,9 +24,60 @@ def 列表(走廊编号: str | None = None, 状态: str | None = None) -> list[d
             sql += " AND 状态=?"
             args.append(状态)
         sql += " ORDER BY 装载于 DESC, 编号 DESC"
-        return [dict(r) for r in conn.execute(sql, args).fetchall()]
+        rows = [dict(r) for r in conn.execute(sql, args).fetchall()]
     finally:
         conn.close()
+    # 切流账册口径：每行附禁铸原因，入匣（已回退）锁定写明禁因
+    return _附禁因(rows)
+
+
+# 形态一（切流账册）：进入回退匣即从可铸流切出的统一禁因文案
+禁因_已回退 = "已回退·禁铸"
+
+
+def _禁因映射(conn) -> dict[str, str]:
+    """锁定编号 -> 禁铸原因。凡在回退匣（任意未取消状态）一律禁铸。"""
+    rows = conn.execute(
+        "SELECT 锁定编号 FROM 回退匣 WHERE 状态 IN ('待回退','已回退')"
+    ).fetchall()
+    return {r["锁定编号"]: 禁因_已回退 for r in rows}
+
+
+def _附禁因(rows: list[dict], conn=None) -> list[dict]:
+    own = conn is None
+    if own:
+        conn = 连接()
+    try:
+        映射 = _禁因映射(conn)
+    finally:
+        if own:
+            conn.close()
+    for r in rows:
+        r["禁铸原因"] = 映射.get(r["编号"], "")
+    return rows
+
+
+def 列表_含禁因(走廊编号: str | None = None, 状态: str | None = None) -> list[dict]:
+    """显式读口径：锁定列表逐行带禁铸原因（详情页据此渲染禁因）。"""
+    return 列表(走廊编号, 状态)
+
+
+def 可铸锁定集合() -> list[dict]:
+    """切流账册的下游读集合：只读“未入匣”的已证锁定，旧游标不得继续吞两边。"""
+    conn = 连接()
+    try:
+        rows = [dict(r) for r in conn.execute(
+            """
+            SELECT l.* FROM 锁定收据 l
+            LEFT JOIN 回退匣 r ON r.锁定编号 = l.编号
+                 AND r.状态 IN ('待回退','已回退')
+            WHERE l.状态='已证' AND r.编号 IS NULL
+            ORDER BY l.装载于 DESC, l.编号 DESC
+            """
+        ).fetchall()]
+    finally:
+        conn.close()
+    return _附禁因(rows)
 
 
 def 取(编号: str) -> dict:

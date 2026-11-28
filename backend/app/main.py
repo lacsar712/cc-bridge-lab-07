@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 from pathlib import Path
 
 from aiohttp import web
@@ -132,6 +133,9 @@ def _safe(fn):
             return _json(result)
         except ValueError as exc:
             return _json({"错误": str(exc)}, 400)
+        except sqlite3.OperationalError as exc:
+            # 写锁竞争（BEGIN IMMEDIATE 超时等）：并发冲突，返回 409 而非 500
+            return _json({"错误": f"并发写冲突，请重试：{exc}"}, 409)
 
     return wrapper
 
@@ -170,6 +174,12 @@ def api_corridor_timeout(request: web.Request, body: dict):
 def api_locks(request: web.Request):
     q = request.rel_url.query
     return {"列表": 锁定服.列表(q.get("走廊编号"), q.get("状态")), "批次": 锁定服.装载批列表()}
+
+
+@_safe
+def api_locks_mintable(request: web.Request):
+    # 形态一读口径：未入匣的可铸锁定集合，铸入页据此分流
+    return {"列表": 锁定服.可铸锁定集合()}
 
 
 @_safe
@@ -245,6 +255,13 @@ def api_reconcile_preview(request: web.Request):
 
 
 @_safe
+def api_reconcile_shadow(request: web.Request):
+    # 影子边同票联查：回退后仍铸入的双写明细（只读）
+    走廊编号 = request.rel_url.query.get("走廊编号", "")
+    return {"列表": 贯验服.影子边(走廊编号)}
+
+
+@_safe
 def api_reconcile_run(request: web.Request, body: dict):
     return 贯验服.执行(str(body.get("走廊编号", "")), body.get("业务日"))
 
@@ -286,6 +303,7 @@ def 创建应用() -> web.Application:
     app.router.add_post("/api/corridors/status", api_corridor_status)
     app.router.add_post("/api/corridors/timeout", api_corridor_timeout)
     app.router.add_get("/api/locks", api_locks)
+    app.router.add_get("/api/locks/mintable", api_locks_mintable)
     app.router.add_post("/api/locks/manual", api_lock_manual)
     app.router.add_post("/api/locks/fixture", api_lock_fixture)
     app.router.add_post("/api/locks/note", api_lock_note)
@@ -300,6 +318,7 @@ def 创建应用() -> web.Application:
     app.router.add_post("/api/refunds/done", api_refund_done)
     app.router.add_get("/api/reconcile", api_reconcile)
     app.router.add_get("/api/reconcile/preview", api_reconcile_preview)
+    app.router.add_get("/api/reconcile/shadow", api_reconcile_shadow)
     app.router.add_post("/api/reconcile/run", api_reconcile_run)
     app.router.add_get("/api/rules", api_rules)
     app.router.add_post("/api/rules", api_rule_set)

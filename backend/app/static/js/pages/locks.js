@@ -11,8 +11,9 @@ async function refresh() {
       <td>${esc(r.金额)} ${esc(r.资产符号)}</td>
       <td>${esc(r.锁定高度)}</td>
       <td>${badge(r.状态, window.__状态色)}</td>
+      <td>${r.禁铸原因 ? `<span class="badge bad">${esc(r.禁铸原因)}</span>` : '<span class="mute">—</span>'}</td>
       <td>${esc(r.装载于)}</td>
-    </tr>`).join("") || "<tr><td colspan=8>暂无</td></tr>";
+    </tr>`).join("") || "<tr><td colspan=9>暂无</td></tr>";
   document.getElementById("bat").innerHTML = (data.批次 || []).slice(0, 12).map((b) => `
     <tr><td>${esc(b.编号)}</td><td>${esc(b.走廊编号)}</td><td>${esc(b.夹具名)}</td><td>${esc(b.条数)}</td><td>${esc(b.状态)}</td><td>${esc(b.装载于)}</td></tr>
   `).join("");
@@ -45,7 +46,7 @@ async function main() {
       </div>
     </div>
     <div class="panel"><h2>锁定收据</h2>
-      <table><thead><tr><th>编号</th><th>走廊</th><th>批次</th><th>源哈希</th><th>金额</th><th>高度</th><th>状态</th><th>装载于</th></tr></thead><tbody id="tb"></tbody></table>
+      <table><thead><tr><th>编号</th><th>走廊</th><th>批次</th><th>源哈希</th><th>金额</th><th>高度</th><th>状态</th><th>禁因</th><th>装载于</th></tr></thead><tbody id="tb"></tbody></table>
     </div>
     <div class="panel"><h2>装载批</h2>
       <table><thead><tr><th>批号</th><th>走廊</th><th>夹具</th><th>条数</th><th>状态</th><th>时间</th></tr></thead><tbody id="bat"></tbody></table>

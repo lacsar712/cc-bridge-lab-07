@@ -12,9 +12,11 @@ from pathlib import Path
 
 def 连接() -> sqlite3.Connection:
     数据目录.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(库路径)
+    conn = sqlite3.connect(库路径, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    # 写锁竞争时等待而非立即抛 database is locked；配合 BEGIN IMMEDIATE 串行化写事务
+    conn.execute("PRAGMA busy_timeout=10000")
     return conn
 
 
@@ -101,6 +103,8 @@ CREATE TABLE IF NOT EXISTS 贯验报告 (
   差额 REAL NOT NULL,
   结论 TEXT NOT NULL,
   生成于 TEXT NOT NULL,
+  影子铸入笔数 INTEGER NOT NULL DEFAULT 0,
+  警示 TEXT NOT NULL DEFAULT '',
   FOREIGN KEY (走廊编号) REFERENCES 走廊(编号)
 );
 
@@ -127,6 +131,12 @@ def 建表(conn: sqlite3.Connection | None = None) -> None:
         conn = 连接()
     assert conn is not None
     conn.executescript(SCHEMA)
+    # 既有库幂等迁移：贯验报告补影子侦查列
+    既有列 = {r["name"] for r in conn.execute("PRAGMA table_info(贯验报告)").fetchall()}
+    if "影子铸入笔数" not in 既有列:
+        conn.execute("ALTER TABLE 贯验报告 ADD COLUMN 影子铸入笔数 INTEGER NOT NULL DEFAULT 0")
+    if "警示" not in 既有列:
+        conn.execute("ALTER TABLE 贯验报告 ADD COLUMN 警示 TEXT NOT NULL DEFAULT ''")
     conn.commit()
     if own:
         conn.close()

@@ -67,6 +67,8 @@ def 扫描超时() -> dict:
 def _写入(lock: dict, 原因: str) -> dict:
     conn = 连接()
     try:
+        # 形态一：立即取写锁，与铸入记账互斥；检查与写入同事务，杜绝并发双成功
+        conn.execute("BEGIN IMMEDIATE")
         if conn.execute("SELECT 1 FROM 回退匣 WHERE 锁定编号=?", (lock["编号"],)).fetchone():
             raise ValueError("该锁定已在回退匣")
         if conn.execute(
@@ -80,6 +82,9 @@ def _写入(lock: dict, 原因: str) -> dict:
         )
         conn.execute("UPDATE 锁定收据 SET 状态='超时回退' WHERE 编号=?", (lock["编号"],))
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
     return 取(编号)

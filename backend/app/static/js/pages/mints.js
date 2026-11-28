@@ -1,13 +1,26 @@
 import { api, badge, esc, mountShell } from "../api.js";
 
 async function refresh() {
-  const ready = (await api("/api/locks")).列表.filter((x) => x.状态 === "已证");
+  // 形态一读口径：只读“未入匣”的可铸锁定集合，入匣（已回退）锁定不再进候选
+  const ready = (await api("/api/locks/mintable")).列表;
   document.getElementById("ready").innerHTML = ready.map((r) => `
     <tr>
       <td><button class="次" data-id="${esc(r.编号)}" data-amt="${esc(r.金额)}" data-asset="${esc(r.资产符号)}">选用</button> ${esc(r.编号)}</td>
       <td>${esc(r.走廊编号)}</td>
       <td>${esc(r.金额)} ${esc(r.资产符号)}</td>
-    </tr>`).join("") || "<tr><td colspan=3>没有已证待铸</td></tr>";
+    </tr>`).join("") || "<tr><td colspan=3>没有未入匣的已证待铸（入匣锁定已切出·禁铸）</td></tr>";
+
+  // 已回退·禁铸清单：铸入页要写得出哪些锁被硬拒及禁因
+  const all = (await api("/api/locks")).列表;
+  const banned = all.filter((x) => x.禁铸原因);
+  document.getElementById("ban").innerHTML = banned.map((r) => `
+    <tr>
+      <td>${esc(r.编号)}</td>
+      <td>${esc(r.走廊编号)}</td>
+      <td>${esc(r.金额)} ${esc(r.资产符号)}</td>
+      <td><span class="badge bad">${esc(r.禁铸原因)}</span></td>
+    </tr>`).join("") || "<tr><td colspan=4>无</td></tr>";
+
   const mints = (await api("/api/mints")).列表;
   document.getElementById("tb").innerHTML = mints.map((r) => `
     <tr>
@@ -33,8 +46,11 @@ async function main() {
       </div>
       <p class="提示" id="msg"></p>
     </div>
-    <div class="panel"><h2>已证待铸</h2>
+    <div class="panel"><h2>已证待铸（未入匣可铸流）</h2>
       <table><thead><tr><th>锁定</th><th>走廊</th><th>金额</th></tr></thead><tbody id="ready"></tbody></table>
+    </div>
+    <div class="panel"><h2>已回退·禁铸（入匣即切出，硬拒铸入）</h2>
+      <table><thead><tr><th>锁定</th><th>走廊</th><th>金额</th><th>禁因</th></tr></thead><tbody id="ban"></tbody></table>
     </div>
     <div class="panel"><h2>铸入账</h2>
       <table><thead><tr><th>编号</th><th>锁定</th><th>目标哈希</th><th>金额</th><th>状态</th><th>时间</th><th>操作</th></tr></thead><tbody id="tb"></tbody></table>
@@ -50,7 +66,10 @@ async function main() {
       await api("/api/mints", { method: "POST", body: { 锁定编号: 锁定编号.value, 目标交易哈希: 哈希.value, 金额: Number(金额.value) } });
       msg.textContent = "铸入已记账";
       await refresh();
-    } catch (e) { msg.textContent = e.message; }
+    } catch (e) {
+      // 409 并发冲突 / 400 已回退禁铸，都原样透出
+      msg.textContent = e.message;
+    }
   };
   document.getElementById("tb").onclick = async (ev) => {
     const btn = ev.target.closest("button[data-void]");

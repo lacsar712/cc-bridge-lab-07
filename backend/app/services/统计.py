@@ -20,7 +20,15 @@ def 概览() -> dict:
             "证明通过": c("SELECT COUNT(*) FROM 证明单 WHERE 状态='通过'"),
             "铸入条数": c("SELECT COUNT(*) FROM 铸入账 WHERE 状态='已铸入'"),
             "回退待办": c("SELECT COUNT(*) FROM 回退匣 WHERE 状态='待回退'"),
+            "禁铸锁定": c("SELECT COUNT(*) FROM 回退匣 WHERE 状态 IN ('待回退','已回退')"),
             "贯验落差": c("SELECT COUNT(*) FROM 贯验报告 WHERE 结论='落差'"),
+            "影子铸入": c(
+                """
+                SELECT COUNT(*) FROM 铸入账 m
+                JOIN 回退匣 r ON r.锁定编号=m.锁定编号 AND r.状态 IN ('待回退','已回退')
+                WHERE m.状态='已铸入'
+                """
+            ),
         }
     finally:
         conn.close()
